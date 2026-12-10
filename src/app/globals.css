@@ -1,0 +1,16 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: #F7F9F2; color: #183344; }
+a { color: inherit; text-decoration: none; }
+button,input,textarea,select { font: inherit; }
+.container-page { width: min(1120px,calc(100% - 40px)); margin-inline: auto; }
+.card { background: white; border: 1px solid #e5edf0; border-radius: 20px; box-shadow: 0 12px 40px rgba(15,55,75,.06); }
+.btn-primary { display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius:12px; background:#0284C7; color:white; padding:11px 17px; font-weight:650; }
+.btn-primary:hover { background:#0369a1; }
+.btn-outline { display:inline-flex; align-items:center; justify-content:center; border:1px solid #cbdde5; border-radius:12px; padding:10px 16px; font-weight:600; }
+.field { width:100%; border:1px solid #d5e1e6; border-radius:11px; padding:11px 13px; background:white; outline:none; }
+.field:focus { border-color:#0284C7; box-shadow:0 0 0 3px #e0f2fe; }
+.page-title { font-size:clamp(1.8rem,4vw,2.5rem); font-weight:800; letter-spacing:-.04em; color:#17384a; }
