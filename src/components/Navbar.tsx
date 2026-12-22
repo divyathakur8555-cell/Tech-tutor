@@ -3,14 +3,19 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import type {
+  AuthChangeEvent,
+  Session,
+  User as SupabaseUser,
+} from "@supabase/supabase-js";
 import {
   GraduationCap,
   Menu,
   X,
-  UserRound,
   LogOut,
   Loader2,
   Video,
+  Settings,
 } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
@@ -31,7 +36,7 @@ export default function Navbar() {
   const router = useRouter();
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<SupabaseUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
   const [openingClassroom, setOpeningClassroom] = useState(false);
@@ -42,11 +47,11 @@ export default function Navbar() {
 
     async function getUser() {
       const {
-        data: { user },
+        data: { user: currentUser },
       } = await supabase.auth.getUser();
 
       if (mounted) {
-        setUser(user);
+        setUser(currentUser);
         setLoading(false);
       }
     }
@@ -55,12 +60,14 @@ export default function Navbar() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (mounted) {
-        setUser(session?.user ?? null);
-        setLoading(false);
-      }
-    });
+    } = supabase.auth.onAuthStateChange(
+      (_event: AuthChangeEvent, session: Session | null) => {
+        if (mounted) {
+          setUser(session?.user ?? null);
+          setLoading(false);
+        }
+      },
+    );
 
     return () => {
       mounted = false;
@@ -72,7 +79,6 @@ export default function Navbar() {
     setLoggingOut(true);
 
     const supabase = createClient();
-
     const { error } = await supabase.auth.signOut();
 
     if (error) {
@@ -104,7 +110,6 @@ export default function Navbar() {
     try {
       const supabase = createClient();
 
-      // Get the user's role.
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("role")
@@ -138,10 +143,12 @@ export default function Navbar() {
         throw new Error("Unable to load your classrooms. Please try again.");
       }
 
-      // Remove duplicate room names.
       const classrooms = Array.from(
         new Map(
-          ((data || []) as Classroom[]).map((item) => [item.room_name, item]),
+          ((data || []) as Classroom[]).map((item: Classroom) => [
+            item.room_name,
+            item,
+          ]),
         ).values(),
       );
 
@@ -161,7 +168,6 @@ export default function Navbar() {
         return;
       }
 
-      // Let the user choose when multiple active classrooms exist.
       const options = classrooms
         .map((classroom, index) => `${index + 1}. ${classroom.room_name}`)
         .join("\n");
@@ -219,10 +225,15 @@ export default function Navbar() {
       : "text-slate-600 hover:bg-sky-50 hover:text-sky-700"
   }`;
 
+  const settingsClass = `flex items-center gap-2 text-sm font-semibold transition ${
+    pathname === "/settings"
+      ? "text-sky-700"
+      : "text-slate-600 hover:text-sky-700"
+  }`;
+
   return (
     <header className="sticky top-0 z-50 border-b border-sky-100 bg-white/95 backdrop-blur">
       <nav className="container-page flex h-16 items-center justify-between">
-        {/* Logo */}
         <Link href="/" className="flex items-center gap-2">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
             <GraduationCap size={25} />
@@ -232,14 +243,12 @@ export default function Navbar() {
             <span className="block text-xl font-extrabold text-slate-800">
               Tech<span className="text-sky-600">Tutor</span>
             </span>
-
             <span className="block text-[10px] tracking-wider text-teal-700">
               LEARN • BUILD • GROW
             </span>
           </span>
         </Link>
 
-        {/* Desktop Navigation */}
         <div className="hidden items-center gap-1 md:flex">
           {links.map((link) => (
             <Link
@@ -266,18 +275,14 @@ export default function Navbar() {
           </button>
         </div>
 
-        {/* Desktop Account Navigation */}
         <div className="hidden items-center gap-3 md:flex">
           {loading ? (
             <span className="text-sm text-slate-400">Loading...</span>
           ) : user ? (
             <>
-              <Link
-                href="/profile"
-                className="flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-sky-700"
-              >
-                <UserRound size={17} />
-                Profile
+              <Link href="/settings" className={settingsClass}>
+                <Settings size={17} />
+                Settings
               </Link>
 
               <button
@@ -309,7 +314,6 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Mobile Menu Button */}
         <button
           type="button"
           onClick={() => setMobileOpen(!mobileOpen)}
@@ -321,7 +325,6 @@ export default function Navbar() {
         </button>
       </nav>
 
-      {/* Mobile Navigation */}
       {mobileOpen && (
         <div className="border-t border-sky-100 bg-white p-4 shadow-lg md:hidden">
           <div className="container-page flex flex-col gap-2">
@@ -357,12 +360,12 @@ export default function Navbar() {
             ) : user ? (
               <>
                 <Link
-                  href="/profile"
+                  href="/settings"
                   onClick={closeMobileMenu}
                   className="flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-sky-50"
                 >
-                  <UserRound size={18} />
-                  Profile
+                  <Settings size={18} />
+                  Settings
                 </Link>
 
                 <button
