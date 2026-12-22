@@ -10,8 +10,11 @@ import {
   useTracks,
   useParticipants,
 } from "@livekit/components-react";
+import type {
+  TrackReference,
+  TrackReferenceOrPlaceholder,
+} from "@livekit/components-react";
 import { RoomEvent, Track } from "livekit-client";
-import type { TrackReferenceOrPlaceholder } from "@livekit/components-react";
 import {
   Mic,
   MicOff,
@@ -37,6 +40,13 @@ type ChatMessage = {
   mine: boolean;
 };
 
+// Only published tracks can be passed to VideoTrack.
+function isPublishedTrack(
+  track: TrackReferenceOrPlaceholder,
+): track is TrackReference {
+  return track.publication !== undefined;
+}
+
 const TOPIC = "techtutor-classroom";
 
 function ClassroomWorkspace({
@@ -54,6 +64,8 @@ function ClassroomWorkspace({
     Track.Source.Camera,
     Track.Source.ScreenShare,
   ]) as TrackReferenceOrPlaceholder[];
+
+  const publishedTracks = tracks.filter(isPublishedTrack);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messageInput, setMessageInput] = useState("");
@@ -284,14 +296,16 @@ function ClassroomWorkspace({
     }
   };
 
-  const getTrackForParticipant = (identity: string) => {
+  const getTrackForParticipant = (
+    identity: string,
+  ): TrackReference | undefined => {
     return (
-      tracks.find(
+      publishedTracks.find(
         (track) =>
           track.participant.identity === identity &&
           track.source === Track.Source.ScreenShare,
       ) ||
-      tracks.find(
+      publishedTracks.find(
         (track) =>
           track.participant.identity === identity &&
           track.source === Track.Source.Camera,
@@ -307,7 +321,6 @@ function ClassroomWorkspace({
           <h1 className="text-lg font-bold text-slate-900">
             TechTutor Classroom
           </h1>
-
           <p className="text-xs text-slate-500">Room: {roomName}</p>
         </div>
 
@@ -347,7 +360,6 @@ function ClassroomWorkspace({
 
               <div className="absolute bottom-3 left-3 rounded-md bg-black/70 px-3 py-1.5 text-sm text-white">
                 {participant.name || participant.identity}
-
                 {participant.identity === room.localParticipant.identity
                   ? " (You)"
                   : ""}
@@ -360,11 +372,9 @@ function ClassroomWorkspace({
           <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-center">
             <div>
               <Users className="mx-auto mb-2 text-slate-400" size={32} />
-
               <p className="font-medium text-slate-700">
                 Waiting for the other participant
               </p>
-
               <p className="mt-1 text-sm text-slate-500">
                 Share the invitation with your classroom partner.
               </p>
@@ -379,7 +389,6 @@ function ClassroomWorkspace({
         <div className="flex min-h-[280px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
             <MessageCircle size={19} className="text-blue-600" />
-
             <h2 className="font-bold text-slate-800">Live Chat</h2>
           </div>
 
@@ -407,11 +416,9 @@ function ClassroomWorkspace({
                   <p className="mb-1 text-xs font-semibold opacity-75">
                     {message.mine ? "You" : message.sender}
                   </p>
-
                   <p className="whitespace-pre-wrap break-words text-sm">
                     {message.text}
                   </p>
-
                   <p className="mt-1 text-right text-[10px] opacity-70">
                     {message.time}
                   </p>
@@ -433,7 +440,6 @@ function ClassroomWorkspace({
               placeholder="Type a message..."
               className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
             />
-
             <button
               type="submit"
               disabled={!messageInput.trim()}
@@ -450,7 +456,6 @@ function ClassroomWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
             <div className="flex items-center gap-2">
               <Code2 size={19} className="text-blue-600" />
-
               <h2 className="font-bold text-slate-800">Live Coding</h2>
             </div>
 
@@ -486,7 +491,6 @@ function ClassroomWorkspace({
                 className="flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-50"
               >
                 <Copy size={14} />
-
                 {copySuccess ? "Copied" : "Copy"}
               </button>
             </div>
@@ -497,9 +501,7 @@ function ClassroomWorkspace({
               <span className="h-2 w-2 rounded-full bg-red-400" />
               <span className="h-2 w-2 rounded-full bg-yellow-400" />
               <span className="h-2 w-2 rounded-full bg-green-400" />
-
               <span className="ml-2 font-semibold text-white">{language}</span>
-
               <span className="ml-auto text-slate-300">Shared editor</span>
             </div>
 
@@ -531,7 +533,6 @@ function ClassroomWorkspace({
           aria-label={micOn ? "Mute microphone" : "Unmute microphone"}
         >
           {micOn ? <Mic size={18} /> : <MicOff size={18} />}
-
           {micOn ? "Mute" : "Unmute"}
         </button>
 
@@ -546,7 +547,6 @@ function ClassroomWorkspace({
           aria-label={cameraOn ? "Turn camera off" : "Turn camera on"}
         >
           {cameraOn ? <Video size={18} /> : <VideoOff size={18} />}
-
           {cameraOn ? "Camera off" : "Camera on"}
         </button>
 
@@ -560,7 +560,6 @@ function ClassroomWorkspace({
           }`}
         >
           <MonitorUp size={18} />
-
           {sharing ? "Stop sharing" : "Share screen"}
         </button>
 
@@ -575,7 +574,6 @@ function ClassroomWorkspace({
           ) : (
             <LogOut size={17} />
           )}
-
           {leaving ? "Leaving..." : "Leave"}
         </button>
 
@@ -591,7 +589,6 @@ function ClassroomWorkspace({
             ) : (
               <PhoneOff size={17} />
             )}
-
             {ending ? "Ending..." : "End Class"}
           </button>
         )}
@@ -618,7 +615,6 @@ function SessionContent() {
         setError(
           "No classroom room name was provided. Open an accepted invitation from your dashboard.",
         );
-
         setLoading(false);
         return;
       }
@@ -632,7 +628,7 @@ function SessionContent() {
           body: JSON.stringify({ roomName }),
         });
 
-        const text = await response.text();
+        const responseText = await response.text();
 
         let data: {
           token?: string;
@@ -642,10 +638,9 @@ function SessionContent() {
         };
 
         try {
-          data = JSON.parse(text);
+          data = JSON.parse(responseText);
         } catch {
-          console.error("Token API response:", text);
-
+          console.error("Token API response:", responseText);
           throw new Error(
             `Token API returned an invalid response (HTTP ${response.status}). Check the VS Code terminal.`,
           );
@@ -692,7 +687,6 @@ function SessionContent() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-100">
         <Loader2 className="mr-3 animate-spin text-blue-600" />
-
         <span className="text-slate-700">Connecting to classroom...</span>
       </div>
     );
@@ -734,7 +728,6 @@ function SessionContent() {
       style={{ height: "calc(100vh - 64px)" }}
     >
       <RoomAudioRenderer />
-
       <ClassroomWorkspace roomName={roomName} role={role} />
     </LiveKitRoom>
   );
