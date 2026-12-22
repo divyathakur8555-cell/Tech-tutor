@@ -40,7 +40,6 @@ type ChatMessage = {
   mine: boolean;
 };
 
-// Only published tracks can be passed to VideoTrack.
 function isPublishedTrack(
   track: TrackReferenceOrPlaceholder,
 ): track is TrackReference {
@@ -75,8 +74,10 @@ function ClassroomWorkspace({
   );
 
   const [language, setLanguage] = useState("javascript");
-  const [micOn, setMicOn] = useState(true);
-  const [cameraOn, setCameraOn] = useState(true);
+
+  // Camera and microphone start OFF to prevent device conflicts.
+  const [micOn, setMicOn] = useState(false);
+  const [cameraOn, setCameraOn] = useState(false);
   const [sharing, setSharing] = useState(false);
 
   const [ending, setEnding] = useState(false);
@@ -196,7 +197,7 @@ function ClassroomWorkspace({
     } catch (error) {
       console.error("Microphone error:", error);
       alert(
-        "Unable to change microphone settings. Please check microphone permissions.",
+        "Unable to access microphone. Please check browser permissions and ensure another application is not using it.",
       );
     }
   };
@@ -210,7 +211,7 @@ function ClassroomWorkspace({
     } catch (error) {
       console.error("Camera error:", error);
       alert(
-        "Unable to change camera settings. Please check camera permissions.",
+        "Unable to access camera. Please close other applications using the camera and check browser permissions.",
       );
     }
   };
@@ -465,24 +466,12 @@ function ClassroomWorkspace({
                 onChange={(event) => handleLanguageChange(event.target.value)}
                 className="rounded-md border border-slate-500 bg-slate-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm outline-none transition hover:bg-slate-600 focus:border-blue-400 focus:ring-2 focus:ring-blue-500"
               >
-                <option className="bg-slate-700 text-white" value="javascript">
-                  JavaScript
-                </option>
-                <option className="bg-slate-700 text-white" value="typescript">
-                  TypeScript
-                </option>
-                <option className="bg-slate-700 text-white" value="python">
-                  Python
-                </option>
-                <option className="bg-slate-700 text-white" value="html">
-                  HTML
-                </option>
-                <option className="bg-slate-700 text-white" value="css">
-                  CSS
-                </option>
-                <option className="bg-slate-700 text-white" value="java">
-                  Java
-                </option>
+                <option value="javascript">JavaScript</option>
+                <option value="typescript">TypeScript</option>
+                <option value="python">Python</option>
+                <option value="html">HTML</option>
+                <option value="css">CSS</option>
+                <option value="java">Java</option>
               </select>
 
               <button
@@ -718,11 +707,12 @@ function SessionContent() {
       token={token}
       serverUrl={serverUrl}
       connect={true}
-      video={true}
-      audio={true}
+      video={false}
+      audio={false}
       onError={(err) => {
+        // Log media/connection errors without unmounting the room.
+        // A camera error should not disconnect the entire classroom.
         console.error("LiveKit error:", err);
-        setError(err.message || "LiveKit connection failed.");
       }}
       data-lk-theme="default"
       style={{ height: "calc(100vh - 64px)" }}
