@@ -115,7 +115,7 @@ export default function DashboardPage() {
 
         if (pendingError) throw new Error(pendingError.message);
 
-        setInvitations(pending || []);
+        setInvitations((pending || []) as Invitation[]);
 
         const { data: accepted, error: acceptedError } = await supabase
           .from("invitations")
@@ -127,7 +127,7 @@ export default function DashboardPage() {
 
         if (acceptedError) throw new Error(acceptedError.message);
 
-        setAcceptedInvitations(accepted || []);
+        setAcceptedInvitations((accepted || []) as Invitation[]);
       } else if (currentRole === "mentor") {
         const { data: sent, error: sentError } = await supabase
           .from("invitations")
@@ -137,11 +137,11 @@ export default function DashboardPage() {
 
         if (sentError) throw new Error(sentError.message);
 
-        const allSent = sent || [];
+        const allSent: Invitation[] = (sent || []) as Invitation[];
 
         setInvitations(
           allSent.filter(
-            (item) =>
+            (item: Invitation) =>
               !item.accepted_at &&
               !item.ended_at &&
               new Date(item.expires_at).getTime() > Date.now(),
@@ -149,7 +149,9 @@ export default function DashboardPage() {
         );
 
         setAcceptedInvitations(
-          allSent.filter((item) => Boolean(item.accepted_at) && !item.ended_at),
+          allSent.filter(
+            (item: Invitation) => Boolean(item.accepted_at) && !item.ended_at,
+          ),
         );
       } else {
         setInvitations([]);
@@ -226,11 +228,11 @@ export default function DashboardPage() {
       }
 
       setInvitations((current) =>
-        current.filter((item) => item.id !== invitation.id),
+        current.filter((item: Invitation) => item.id !== invitation.id),
       );
 
       setAcceptedInvitations((current) =>
-        current.filter((item) => item.id !== invitation.id),
+        current.filter((item: Invitation) => item.id !== invitation.id),
       );
 
       setSuccessMessage("Invitation deleted successfully.");
