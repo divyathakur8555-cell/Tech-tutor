@@ -1,248 +1,567 @@
-
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  UserRound,
   BookOpen,
   CalendarDays,
   Clock,
-  Code2,
-  GraduationCap,
-  Users,
   Video,
-  ArrowRight,
-  Sparkles,
-  Trophy,
+  Map,
+  Mail,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
+  Trash2,
 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
-type User = {
-  name: string;
-  email: string;
-  role: "student" | "mentor";
-};
-
-type Booking = {
+interface Profile {
   id: string;
-  mentorName: string;
-  subject: string;
-  date: string;
-  time: string;
-  status: string;
-};
+  full_name: string | null;
+  role: string | null;
+}
+
+interface Invitation {
+  id: string;
+  mentor_id: string;
+  student_email: string;
+  room_name: string;
+  accepted_by: string | null;
+  accepted_at: string | null;
+  expires_at: string;
+  created_at: string;
+  ended_at: string | null;
+}
+
+async function readApiResponse(response: Response) {
+  const text = await response.text();
+
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(
+      `The server returned an invalid response (HTTP ${response.status}). Check the API route and VS Code terminal.`,
+    );
+  }
+}
 
 export default function DashboardPage() {
-  const [user, setUser] = useState<User | null>(null);
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const router = useRouter();
+
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [acceptedInvitations, setAcceptedInvitations] = useState<Invitation[]>(
+    [],
+  );
+
+  const [acceptingId, setAcceptingId] = useState("");
+  const [deletingId, setDeletingId] = useState("");
+  const [invitationError, setInvitationError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  async function loadDashboard() {
+    setLoading(true);
+    setError("");
+    setInvitationError("");
+    setSuccessMessage("");
+
+    try {
+      const supabase = createClient();
+
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !user) {
+        router.replace("/login");
+        return;
+      }
+
+      setEmail(user.email || "");
+
+      const { data: userProfile, error: profileError } = await supabase
+        .from("profiles")
+        .select("id, full_name, role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (profileError) throw new Error(profileError.message);
+      if (!userProfile) throw new Error("Your profile was not found.");
+
+      setProfile(userProfile);
+
+      const currentRole = userProfile.role?.toLowerCase();
+
+      const invitationFields =
+        "id, mentor_id, student_email, room_name, accepted_by, accepted_at, expires_at, created_at, ended_at";
+
+      if (currentRole === "student") {
+        const { data: pending, error: pendingError } = await supabase
+          .from("invitations")
+          .select(invitationFields)
+          .ilike("student_email", user.email || "")
+          .is("accepted_at", null)
+          .is("ended_at", null)
+          .gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false });
+
+        if (pendingError) throw new Error(pendingError.message);
+
+        setInvitations(pending || []);
+
+        const { data: accepted, error: acceptedError } = await supabase
+          .from("invitations")
+          .select(invitationFields)
+          .eq("accepted_by", user.id)
+          .not("accepted_at", "is", null)
+          .is("ended_at", null)
+          .order("accepted_at", { ascending: false });
+
+        if (acceptedError) throw new Error(acceptedError.message);
+
+        setAcceptedInvitations(accepted || []);
+      } else if (currentRole === "mentor") {
+        const { data: sent, error: sentError } = await supabase
+          .from("invitations")
+          .select(invitationFields)
+          .eq("mentor_id", user.id)
+          .order("created_at", { ascending: false });
+
+        if (sentError) throw new Error(sentError.message);
+
+        const allSent = sent || [];
+
+        setInvitations(
+          allSent.filter(
+            (item) =>
+              !item.accepted_at &&
+              !item.ended_at &&
+              new Date(item.expires_at).getTime() > Date.now(),
+          ),
+        );
+
+        setAcceptedInvitations(
+          allSent.filter((item) => Boolean(item.accepted_at) && !item.ended_at),
+        );
+      } else {
+        setInvitations([]);
+        setAcceptedInvitations([]);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to load dashboard.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function acceptInvitation(invitationId: string) {
+    setAcceptingId(invitationId);
+    setInvitationError("");
+    setSuccessMessage("");
+
+    try {
+      const response = await fetch("/api/invitations/accept-pending", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invitationId }),
+      });
+
+      const result = await readApiResponse(response);
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || result.details || "Could not accept invitation.",
+        );
+      }
+
+      if (!result.roomName) {
+        throw new Error("The server did not return a classroom room name.");
+      }
+
+      router.push(`/session?room=${encodeURIComponent(result.roomName)}`);
+    } catch (err) {
+      setInvitationError(
+        err instanceof Error ? err.message : "Could not accept invitation.",
+      );
+    } finally {
+      setAcceptingId("");
+    }
+  }
+
+  async function deleteInvitation(invitation: Invitation) {
+    const confirmed = window.confirm(
+      `Permanently delete this invitation for ${invitation.student_email}?\n\nThis will remove it from both the mentor's and student's dashboards. ${
+        invitation.accepted_at
+          ? "The associated classroom will also become unavailable."
+          : ""
+      }`,
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(invitation.id);
+    setInvitationError("");
+    setSuccessMessage("");
+
+    try {
+      const supabase = createClient();
+
+      const { error: deleteError } = await supabase
+        .from("invitations")
+        .delete()
+        .eq("id", invitation.id);
+
+      if (deleteError) {
+        throw new Error(deleteError.message);
+      }
+
+      setInvitations((current) =>
+        current.filter((item) => item.id !== invitation.id),
+      );
+
+      setAcceptedInvitations((current) =>
+        current.filter((item) => item.id !== invitation.id),
+      );
+
+      setSuccessMessage("Invitation deleted successfully.");
+    } catch (err) {
+      setInvitationError(
+        err instanceof Error ? err.message : "Unable to delete invitation.",
+      );
+    } finally {
+      setDeletingId("");
+    }
+  }
+
+  function joinClassroom(roomName: string) {
+    router.push(`/session?room=${encodeURIComponent(roomName)}`);
+  }
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("techtutor-current-user");
-    const storedBookings = localStorage.getItem("techtutor-bookings");
-
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
-    }
-
-    if (storedBookings) {
-      setBookings(JSON.parse(storedBookings));
-    }
+    loadDashboard();
   }, []);
 
-  const isMentor = user?.role === "mentor";
+  if (loading) {
+    return (
+      <main className="container-page flex min-h-[70vh] items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="mx-auto h-9 w-9 animate-spin text-sky-600" />
+          <p className="mt-3 text-slate-600">Loading your dashboard...</p>
+        </div>
+      </main>
+    );
+  }
 
-  const quickLinks = [
-    {
-      title: "Book a Mentor",
-      description: "Find someone to guide your next project.",
-      href: "/booking",
-      icon: Users,
-      color: "bg-sky-100 text-sky-700",
-    },
-    {
-      title: "Coding Classroom",
-      description: "Enter your coding practice space.",
-      href: "/session",
-      icon: Code2,
-      color: "bg-teal-100 text-teal-700",
-    },
-    {
-      title: "My Profile",
-      description: "Update your personal information.",
-      href: "/profile",
-      icon: GraduationCap,
-      color: "bg-amber-100 text-amber-700",
-    },
-  ];
+  if (error) {
+    return (
+      <main className="container-page min-h-screen py-16">
+        <div className="card mx-auto max-w-xl p-8 text-center">
+          <AlertCircle className="mx-auto h-12 w-12 text-red-500" />
+          <h1 className="mt-4 text-2xl font-bold">Dashboard Error</h1>
+          <p className="mt-3 text-red-600">{error}</p>
+
+          <button
+            onClick={loadDashboard}
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-sky-600 px-5 py-3 font-semibold text-white"
+          >
+            <RefreshCw size={18} />
+            Try Again
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const name = profile?.full_name || "User";
+  const role = profile?.role || "student";
+  const isMentor = role.toLowerCase() === "mentor";
 
   return (
-    <main className="min-h-screen px-4 py-10 sm:px-6">
-      <div className="mx-auto max-w-7xl">
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-sky-700 to-teal-700 p-7 text-white shadow-lg sm:p-10">
-          <div className="absolute -right-12 -top-16 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
-          <div className="relative">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold">
-              <Sparkles size={16} /> Your learning space
-            </span>
-            <h1 className="mt-5 text-3xl font-extrabold sm:text-4xl">
-              Hello{user?.name ? `, ${user.name.split(" ")[0]}` : ", Learner"}!
-            </h1>
-            <p className="mt-3 max-w-xl leading-7 text-sky-100">
+    <main className="container-page min-h-screen py-10">
+      <section className="mb-8">
+        <h1 className="text-3xl font-extrabold text-slate-900">
+          Welcome, {name}!
+        </h1>
+        <p className="mt-2 text-slate-600">
+          Welcome to your TechTutor dashboard.
+        </p>
+      </section>
+
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-sm text-slate-500">My Role</p>
+            <h2 className="mt-2 text-xl font-bold capitalize">{role}</h2>
+            <p className="mt-1 text-xs text-slate-500">Your account role</p>
+          </div>
+          <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
+            <UserRound size={23} />
+          </div>
+        </div>
+
+        <div className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-sm text-slate-500">Learning</p>
+            <h2 className="mt-2 text-xl font-bold">Active</h2>
+            <p className="mt-1 text-xs text-slate-500">Continue your journey</p>
+          </div>
+          <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
+            <BookOpen size={23} />
+          </div>
+        </div>
+
+        <div className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-sm text-slate-500">Sessions</p>
+            <h2 className="mt-2 text-xl font-bold">Ready</h2>
+            <p className="mt-1 text-xs text-slate-500">Online classroom</p>
+          </div>
+          <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
+            <CalendarDays size={23} />
+          </div>
+        </div>
+
+        <div className="card flex items-center justify-between p-5">
+          <div>
+            <p className="text-sm text-slate-500">Progress</p>
+            <h2 className="mt-2 text-xl font-bold">Getting started</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Your learning progress
+            </p>
+          </div>
+          <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
+            <Clock size={23} />
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-10">
+        <h2 className="mb-5 text-xl font-bold">
+          {isMentor ? "Invitations Sent" : "Pending Classroom Invitations"}
+        </h2>
+
+        {invitationError && (
+          <div className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+            {invitationError}
+          </div>
+        )}
+
+        {successMessage && (
+          <div className="mb-4 rounded-xl bg-green-50 p-4 text-sm text-green-700">
+            {successMessage}
+          </div>
+        )}
+
+        {invitations.length === 0 ? (
+          <div className="card p-6">
+            <p className="text-slate-600">
               {isMentor
-                ? "Welcome to your mentor workspace. Help learners build confidence and create great things."
-                : "Ready to learn something new? Your next coding adventure starts right here."}
-            </p>
-            <Link
-              href={isMentor ? "/session" : "/booking"}
-              className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 font-bold text-sky-800 transition hover:-translate-y-1 hover:bg-sky-50"
-            >
-              {isMentor ? "Open Classroom" : "Find a Mentor"}
-              <ArrowRight size={18} />
-            </Link>
-          </div>
-        </section>
-
-        <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-sky-100 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-500">
-                {isMentor ? "Booking requests" : "My bookings"}
-              </span>
-              <CalendarDays className="text-sky-600" size={23} />
-            </div>
-            <p className="mt-4 text-3xl font-extrabold text-slate-900">
-              {bookings.length}
-            </p>
-            <p className="mt-1 text-sm text-slate-400">Saved in this browser</p>
-          </div>
-
-          <div className="rounded-2xl border border-teal-100 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-500">
-                Learning area
-              </span>
-              <BookOpen className="text-teal-700" size={23} />
-            </div>
-            <p className="mt-4 text-xl font-extrabold text-slate-900">
-              {isMentor ? "Mentoring" : "Coding"}
-            </p>
-            <p className="mt-1 text-sm text-slate-400">
-              {isMentor ? "Support your learners" : "Keep practising daily"}
+                ? "You have no pending invitations."
+                : "You have no pending classroom invitations."}
             </p>
           </div>
+        ) : (
+          <div className="grid gap-4">
+            {invitations.map((invitation) => (
+              <div
+                key={invitation.id}
+                className="card flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <h3 className="font-bold">Classroom Invitation</h3>
 
-          <div className="rounded-2xl border border-amber-100 bg-white p-6 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-500">
-                Next milestone
-              </span>
-              <Trophy className="text-amber-600" size={23} />
-            </div>
-            <p className="mt-4 text-xl font-extrabold text-slate-900">
-              Keep growing!
-            </p>
-            <p className="mt-1 text-sm text-slate-400">
-              Your next achievement awaits.
-            </p>
-          </div>
-        </section>
-
-        <section className="mt-10">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h2 className="text-2xl font-extrabold text-slate-900">
-                Quick Access
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Jump straight into your favourite tools.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-5 md:grid-cols-3">
-            {quickLinks.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.title}
-                  href={item.href}
-                  className="group rounded-2xl border border-sky-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
-                >
-                  <div className={`mb-5 inline-flex rounded-xl p-3 ${item.color}`}>
-                    <Icon size={26} />
-                  </div>
-                  <h3 className="text-lg font-bold text-slate-900">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-500">
-                    {item.description}
+                  <p className="mt-1 break-all text-sm text-slate-600">
+                    {isMentor
+                      ? `Student: ${invitation.student_email}`
+                      : `Mentor ID: ${invitation.mentor_id}`}
                   </p>
-                  <span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-sky-700">
-                    Open <ArrowRight size={16} className="transition group-hover:translate-x-1" />
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
 
-        <section className="mt-10 rounded-3xl border border-sky-100 bg-white p-6 shadow-sm sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-2xl font-extrabold text-slate-900">
-                {isMentor ? "Booking Requests" : "My Upcoming Sessions"}
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Your locally saved demo bookings.
-              </p>
-            </div>
-            <Link href="/booking" className="text-sm font-bold text-sky-700 hover:underline">
-              Book a session
-            </Link>
-          </div>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Expires: {new Date(invitation.expires_at).toLocaleString()}
+                  </p>
 
-          {bookings.length === 0 ? (
-            <div className="mt-7 rounded-2xl bg-sky-50 px-5 py-10 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-sky-700">
-                <Video size={27} />
-              </div>
-              <h3 className="mt-4 font-bold text-slate-800">
-                No sessions yet
-              </h3>
-              <p className="mt-2 text-sm text-slate-500">
-                Your bookings will appear here when you request a session.
-              </p>
-              <Link href="/booking" className="mt-5 inline-flex items-center gap-2 font-bold text-sky-700">
-                Find a mentor <ArrowRight size={16} />
-              </Link>
-            </div>
-          ) : (
-            <div className="mt-6 space-y-3">
-              {bookings.map((booking) => (
-                <div
-                  key={booking.id}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-100 p-4"
-                >
-                  <div>
-                    <h3 className="font-bold text-slate-900">
-                      {booking.subject}
-                    </h3>
-                    <p className="mt-1 text-sm text-slate-500">
-                      Mentor: {booking.mentorName}
+                  {isMentor && (
+                    <p className="mt-1 text-sm text-amber-700">
+                      Waiting for student acceptance
                     </p>
-                    <p className="mt-2 flex items-center gap-2 text-xs text-slate-400">
-                      <CalendarDays size={14} /> {booking.date}
-                      <Clock size={14} /> {booking.time}
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold capitalize text-amber-700">
-                    {booking.status}
-                  </span>
+                  )}
                 </div>
-              ))}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {!isMentor && (
+                    <button
+                      onClick={() => acceptInvitation(invitation.id)}
+                      disabled={acceptingId !== "" || deletingId !== ""}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 py-3 font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+                    >
+                      {acceptingId === invitation.id ? (
+                        <>
+                          <Loader2 size={18} className="animate-spin" />
+                          Accepting...
+                        </>
+                      ) : (
+                        <>
+                          <Video size={18} />
+                          Accept Invitation
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => deleteInvitation(invitation)}
+                    disabled={deletingId !== "" || acceptingId !== ""}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                  >
+                    {deletingId === invitation.id ? (
+                      <Loader2 size={18} className="animate-spin" />
+                    ) : (
+                      <Trash2 size={18} />
+                    )}
+                    {deletingId === invitation.id ? "Deleting..." : "Delete"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="mt-10">
+        <h2 className="mb-5 text-xl font-bold">My Classrooms</h2>
+
+        {acceptedInvitations.length === 0 ? (
+          <div className="card p-6">
+            <p className="text-slate-600">
+              No accepted classrooms are currently available.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4">
+            {acceptedInvitations.map((invitation) => (
+              <div
+                key={invitation.id}
+                className="card flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <h3 className="font-bold">TechTutor Live Classroom</h3>
+
+                  <p className="mt-1 break-all text-sm text-slate-600">
+                    {isMentor
+                      ? `Student: ${invitation.student_email}`
+                      : `Mentor ID: ${invitation.mentor_id}`}
+                  </p>
+
+                  <p className="mt-1 text-sm text-slate-500">
+                    Your classroom is ready to join.
+                  </p>
+
+                  <p className="mt-1 text-xs text-slate-400">
+                    Accepted:{" "}
+                    {invitation.accepted_at
+                      ? new Date(invitation.accepted_at).toLocaleString()
+                      : "N/A"}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => joinClassroom(invitation.room_name)}
+                    disabled={deletingId !== ""}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 py-3 font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+                  >
+                    <Video size={18} />
+                    Join Classroom
+                  </button>
+
+                  <button
+                    onClick={() => deleteInvitation(invitation)}
+                    disabled={deletingId !== ""}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                  >
+                    {deletingId === invitation.id ? (
+                      <Loader2 size={18} className="animate-spin" />
+                    ) : (
+                      <Trash2 size={18} />
+                    )}
+                    {deletingId === invitation.id ? "Deleting..." : "Delete"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="mt-10">
+        <h2 className="mb-5 text-xl font-bold">Quick Access</h2>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <Link href="/profile" className="card flex items-center gap-4 p-6">
+            <UserRound size={30} className="text-blue-600" />
+            <div>
+              <h3 className="font-semibold">My Profile</h3>
+              <p className="text-sm text-slate-500">
+                View and manage your profile
+              </p>
             </div>
+          </Link>
+
+          <Link href="/roadmap" className="card flex items-center gap-4 p-6">
+            <Map size={30} className="text-blue-600" />
+            <div>
+              <h3 className="font-semibold">Learning Roadmap</h3>
+              <p className="text-sm text-slate-500">
+                Explore your learning path
+              </p>
+            </div>
+          </Link>
+
+          {isMentor && (
+            <Link
+              href="/invitations"
+              className="card flex items-center gap-4 p-6"
+            >
+              <Mail size={30} className="text-blue-600" />
+              <div>
+                <h3 className="font-semibold">Invite Students</h3>
+                <p className="text-sm text-slate-500">
+                  Create classroom invitations
+                </p>
+              </div>
+            </Link>
           )}
-        </section>
-      </div>
+        </div>
+      </section>
+
+      <section className="card mt-8 p-6">
+        <h2 className="mb-5 text-lg font-bold">Account Information</h2>
+
+        <div className="space-y-4 text-sm">
+          <p>
+            <strong>Name:</strong> {name}
+          </p>
+          <p>
+            <strong>Email:</strong> {email || "Not available"}
+          </p>
+          <p>
+            <strong>Role:</strong> {role}
+          </p>
+          <p className="break-all">
+            <strong>Account ID:</strong> {profile?.id}
+          </p>
+        </div>
+      </section>
     </main>
   );
 }
