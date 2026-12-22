@@ -74,10 +74,8 @@ function ClassroomWorkspace({
   );
 
   const [language, setLanguage] = useState("javascript");
-
-  // Camera and microphone start OFF to prevent device conflicts.
-  const [micOn, setMicOn] = useState(false);
-  const [cameraOn, setCameraOn] = useState(false);
+  const [micOn, setMicOn] = useState(true);
+  const [cameraOn, setCameraOn] = useState(true);
   const [sharing, setSharing] = useState(false);
 
   const [ending, setEnding] = useState(false);
@@ -197,7 +195,7 @@ function ClassroomWorkspace({
     } catch (error) {
       console.error("Microphone error:", error);
       alert(
-        "Unable to access microphone. Please check browser permissions and ensure another application is not using it.",
+        "Unable to change microphone settings. Please check microphone permissions.",
       );
     }
   };
@@ -211,7 +209,7 @@ function ClassroomWorkspace({
     } catch (error) {
       console.error("Camera error:", error);
       alert(
-        "Unable to access camera. Please close other applications using the camera and check browser permissions.",
+        "Unable to change camera settings. Please check camera permissions.",
       );
     }
   };
@@ -315,7 +313,7 @@ function ClassroomWorkspace({
   };
 
   return (
-    <div className="flex h-[calc(100vh-64px)] min-h-[650px] flex-col gap-3 bg-slate-100 p-3">
+    <div className="flex min-h-[calc(100vh-64px)] flex-col gap-3 overflow-y-auto bg-slate-100 p-3">
       {/* Classroom header */}
       <div className="flex shrink-0 items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3">
         <div>
@@ -335,7 +333,7 @@ function ClassroomWorkspace({
       </div>
 
       {/* Video panels */}
-      <section className="grid min-h-[260px] flex-[0_0_45%] grid-cols-1 gap-3 md:grid-cols-2">
+      <section className="grid min-h-[220px] shrink-0 grid-cols-1 gap-3 md:grid-cols-2">
         {participants.slice(0, 2).map((participant) => {
           const track = getTrackForParticipant(participant.identity);
 
@@ -385,15 +383,15 @@ function ClassroomWorkspace({
       </section>
 
       {/* Chat and coding */}
-      <section className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(260px,1fr)_minmax(0,3fr)]">
+      <section className="grid min-h-[420px] flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(260px,1fr)_minmax(0,3fr)]">
         {/* Live Chat */}
-        <div className="flex min-h-[280px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
+        <div className="flex min-h-[360px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-4 py-3">
             <MessageCircle size={19} className="text-blue-600" />
             <h2 className="font-bold text-slate-800">Live Chat</h2>
           </div>
 
-          <div className="flex-1 space-y-3 overflow-y-auto p-3">
+          <div className="min-h-[160px] flex-1 space-y-3 overflow-y-auto p-3">
             {messages.length === 0 && (
               <p className="mt-8 text-center text-sm text-slate-400">
                 Messages will appear here.
@@ -429,22 +427,25 @@ function ClassroomWorkspace({
           </div>
 
           <form
-            className="flex gap-2 border-t border-slate-200 p-3"
+            className="flex shrink-0 gap-2 border-t border-slate-200 bg-white p-3"
             onSubmit={(event) => {
               event.preventDefault();
               void handleSendMessage();
             }}
           >
             <input
+              type="text"
               value={messageInput}
               onChange={(event) => setMessageInput(event.target.value)}
               placeholder="Type a message..."
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+              autoComplete="off"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
             />
+
             <button
               type="submit"
               disabled={!messageInput.trim()}
-              className="rounded-lg bg-blue-600 px-3 text-white hover:bg-blue-700 disabled:opacity-40"
+              className="flex shrink-0 items-center justify-center rounded-lg bg-blue-600 px-3 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
               aria-label="Send message"
             >
               <Send size={17} />
@@ -453,8 +454,8 @@ function ClassroomWorkspace({
         </div>
 
         {/* Live Coding */}
-        <div className="flex min-h-[280px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+        <div className="flex min-h-[360px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
             <div className="flex items-center gap-2">
               <Code2 size={19} className="text-blue-600" />
               <h2 className="font-bold text-slate-800">Live Coding</h2>
@@ -466,12 +467,24 @@ function ClassroomWorkspace({
                 onChange={(event) => handleLanguageChange(event.target.value)}
                 className="rounded-md border border-slate-500 bg-slate-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm outline-none transition hover:bg-slate-600 focus:border-blue-400 focus:ring-2 focus:ring-blue-500"
               >
-                <option value="javascript">JavaScript</option>
-                <option value="typescript">TypeScript</option>
-                <option value="python">Python</option>
-                <option value="html">HTML</option>
-                <option value="css">CSS</option>
-                <option value="java">Java</option>
+                <option className="bg-slate-700 text-white" value="javascript">
+                  JavaScript
+                </option>
+                <option className="bg-slate-700 text-white" value="typescript">
+                  TypeScript
+                </option>
+                <option className="bg-slate-700 text-white" value="python">
+                  Python
+                </option>
+                <option className="bg-slate-700 text-white" value="html">
+                  HTML
+                </option>
+                <option className="bg-slate-700 text-white" value="css">
+                  CSS
+                </option>
+                <option className="bg-slate-700 text-white" value="java">
+                  Java
+                </option>
               </select>
 
               <button
@@ -485,8 +498,8 @@ function ClassroomWorkspace({
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col bg-[#111827]">
-            <div className="flex items-center gap-2 border-b border-slate-700 px-4 py-2 text-xs">
+          <div className="flex min-h-[250px] flex-1 flex-col bg-[#111827]">
+            <div className="flex shrink-0 items-center gap-2 border-b border-slate-700 px-4 py-2 text-xs">
               <span className="h-2 w-2 rounded-full bg-red-400" />
               <span className="h-2 w-2 rounded-full bg-yellow-400" />
               <span className="h-2 w-2 rounded-full bg-green-400" />
@@ -498,12 +511,12 @@ function ClassroomWorkspace({
               value={code}
               onChange={(event) => handleCodeChange(event.target.value)}
               spellCheck={false}
-              className="min-h-[220px] flex-1 resize-none bg-[#111827] p-4 font-mono text-sm leading-6 text-green-300 outline-none"
+              className="min-h-[220px] flex-1 resize-y bg-[#111827] p-4 font-mono text-sm leading-6 text-green-300 outline-none"
               placeholder="Start writing code together..."
             />
           </div>
 
-          <div className="border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
+          <div className="shrink-0 border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
             Changes are shared live with the other participant.
           </div>
         </div>
@@ -631,7 +644,7 @@ function SessionContent() {
         } catch {
           console.error("Token API response:", responseText);
           throw new Error(
-            `Token API returned an invalid response (HTTP ${response.status}). Check the VS Code terminal.`,
+            `Token API returned an invalid response (HTTP ${response.status}). Check the server logs.`,
           );
         }
 
@@ -707,15 +720,14 @@ function SessionContent() {
       token={token}
       serverUrl={serverUrl}
       connect={true}
-      video={false}
-      audio={false}
+      video={true}
+      audio={true}
       onError={(err) => {
-        // Log media/connection errors without unmounting the room.
-        // A camera error should not disconnect the entire classroom.
         console.error("LiveKit error:", err);
+        setError(err.message || "LiveKit connection failed.");
       }}
       data-lk-theme="default"
-      style={{ height: "calc(100vh - 64px)" }}
+      style={{ minHeight: "calc(100vh - 64px)" }}
     >
       <RoomAudioRenderer />
       <ClassroomWorkspace roomName={roomName} role={role} />
